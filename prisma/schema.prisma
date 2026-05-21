@@ -1,0 +1,346 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            Int            @id @default(autoincrement())
+  email         String         @unique
+  fullname      String
+  passwordHash  String         @map("password_hash")
+  role          UserRole       @default(admin)
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+  activityLog   ActivityLog[]
+  refreshTokens RefreshToken[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  tokenHash String   @map("token_hash")
+  expiresAt DateTime @map("expires_at")
+  revoked   Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model Category {
+  id               Int                   @id @default(autoincrement())
+  parentId         Int?                  @map("parent_id")
+  icon             String                @default("")
+  slug             String                @unique
+  sortOrder        Int                   @default(0) @map("sort_order")
+  status           ContentStatus         @default(published)
+  createdAt        DateTime              @default(now()) @map("created_at")
+  updatedAt        DateTime              @updatedAt @map("updated_at")
+  parent           Category?             @relation("CategoryChildren", fields: [parentId], references: [id])
+  children         Category[]            @relation("CategoryChildren")
+  translations     CategoryTranslation[]
+  contentLinks     ContentCategory[]
+  essentialAnswers EssentialAnswer[]
+  knowledgeFiles   KnowledgeFile[]
+
+  @@index([parentId])
+  @@map("categories")
+}
+
+model CategoryTranslation {
+  id           Int      @id @default(autoincrement())
+  categoryId   Int      @map("category_id")
+  languageCode String   @map("language_code")
+  name         String
+  description     String   @default("")
+  metaTitle       String   @default("") @map("meta_title")
+  metaDescription String   @default("") @map("meta_description")
+  metaKeywords    String   @default("") @map("meta_keywords")
+  robots          String   @default("index,follow")
+  category     Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([categoryId, languageCode])
+  @@index([languageCode])
+  @@map("category_translations")
+}
+
+model Content {
+  id           Int                  @id @default(autoincrement())
+  type         ContentType
+  slug         String               @unique
+  status       ContentStatus        @default(draft)
+  views        Int                  @default(0)
+  createdAt    DateTime             @default(now()) @map("created_at")
+  updatedAt    DateTime             @updatedAt @map("updated_at")
+  book         Book?
+  categories   ContentCategory[]
+  translations ContentTranslation[]
+  essential    EssentialAnswer?
+
+  @@index([type, status])
+  @@map("content")
+}
+
+model ContentTranslation {
+  id           Int                      @id @default(autoincrement())
+  contentId    Int                      @map("content_id")
+  languageCode String                   @map("language_code")
+  title        String
+  excerpt      String                   @default("")
+  body         String                   @default("")
+  summaryText  String                   @default("") @map("summary_text")
+  questionText String                   @default("") @map("question_text")
+  scholarName  String                   @default("") @map("scholar_name")
+  isNew        Boolean                  @default(false) @map("is_new")
+  isEssential  Boolean                  @default(false) @map("is_essential")
+  isTranscript Boolean                  @default(false) @map("is_transcript")
+  toc          Json                     @default("[]")
+  sections     Json                     @default("[]")
+  author       String                   @default("")
+  videoUrl     String                   @default("") @map("video_url")
+  metaTitle       String                   @default("") @map("meta_title")
+  metaDescription String                   @default("") @map("meta_description")
+  metaKeywords    String                   @default("") @map("meta_keywords")
+  robots          String                   @default("index,follow")
+  searchVector Unsupported("tsvector")? @map("search_vector")
+  content      Content                  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+
+  @@unique([contentId, languageCode])
+  @@index([languageCode])
+  @@index([searchVector], type: Gin)
+  @@map("content_translations")
+}
+
+model ContentCategory {
+  contentId  Int      @map("content_id")
+  categoryId Int      @map("category_id")
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  content    Content  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+
+  @@id([contentId, categoryId])
+  @@map("content_categories")
+}
+
+model Book {
+  id        Int     @id @default(autoincrement())
+  contentId Int     @unique @map("content_id")
+  pdfUrl    String  @default("") @map("pdf_url")
+  coverUrl  String  @default("") @map("cover_url")
+  fileSize  String  @default("") @map("file_size")
+  downloads Int     @default(0)
+  content   Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+
+  @@map("books")
+}
+
+model EssentialCategory {
+  id           Int                            @id @default(autoincrement())
+  slug         String                         @unique
+  image        String                         @default("")
+  sortOrder    Int                            @default(0) @map("sort_order")
+  status       ContentStatus                  @default(published)
+  createdAt    DateTime                       @default(now()) @map("created_at")
+  updatedAt    DateTime                       @updatedAt @map("updated_at")
+  answers      EssentialAnswer[]
+  translations EssentialCategoryTranslation[]
+
+  @@map("essential_categories")
+}
+
+model EssentialCategoryTranslation {
+  id           Int               @id @default(autoincrement())
+  categoryId   Int               @map("category_id")
+  languageCode String            @map("language_code")
+  name         String
+  description  String            @default("")
+  category     EssentialCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([categoryId, languageCode])
+  @@map("essential_category_translations")
+}
+
+model EssentialAnswer {
+  id                  Int               @id @default(autoincrement())
+  essentialCategoryId Int               @map("essential_category_id")
+  categoryId          Int?              @map("category_id")
+  contentId           Int               @unique @map("content_id")
+  level               Int               @default(1)
+  sortOrder           Int               @default(0) @map("sort_order")
+  status              ContentStatus     @default(published)
+  category            Category?         @relation(fields: [categoryId], references: [id])
+  content             Content           @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  essentialCategory   EssentialCategory @relation(fields: [essentialCategoryId], references: [id])
+
+  @@index([essentialCategoryId, level])
+  @@map("essential_answers")
+}
+
+model KnowledgeFile {
+  id           Int           @id @default(autoincrement())
+  name         String
+  description  String        @default("")
+  fileType     String        @map("file_type")
+  fileSize     String        @map("file_size")
+  url          String
+  categoryId   Int?          @map("category_id")
+  languageCode String        @map("language_code")
+  downloads    Int           @default(0)
+  status       ContentStatus @default(published)
+  uploadedAt   DateTime      @default(now()) @map("uploaded_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+  category     Category?     @relation(fields: [categoryId], references: [id])
+
+  @@index([languageCode])
+  @@index([categoryId])
+  @@map("knowledge_files")
+}
+
+model ActivityLog {
+  id           Int            @id @default(autoincrement())
+  userId       Int            @map("user_id")
+  activityType ActivityType   @map("activity_type")
+  action       ActivityAction
+  resourceId   Int            @map("resource_id")
+  title        String
+  createdAt    DateTime       @default(now()) @map("created_at")
+  user         User           @relation(fields: [userId], references: [id])
+
+  @@index([createdAt])
+  @@map("activity_log")
+}
+
+model Faq {
+  id           Int              @id @default(autoincrement())
+  sortOrder    Int              @default(0) @map("sort_order")
+  status       ContentStatus    @default(published)
+  createdAt    DateTime         @default(now()) @map("created_at")
+  updatedAt    DateTime         @updatedAt @map("updated_at")
+  translations FaqTranslation[]
+
+  @@index([status])
+  @@map("faqs")
+}
+
+model FaqTranslation {
+  id           Int    @id @default(autoincrement())
+  faqId        Int    @map("faq_id")
+  languageCode String @map("language_code")
+  question     String
+  answer       String @default("")
+  faq          Faq    @relation(fields: [faqId], references: [id], onDelete: Cascade)
+
+  @@unique([faqId, languageCode])
+  @@map("faq_translations")
+}
+
+model SiteSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("site_settings")
+}
+
+model SitePage {
+  id           Int                   @id @default(autoincrement())
+  slug         String                @unique
+  updatedAt    DateTime              @updatedAt @map("updated_at")
+  translations SitePageTranslation[]
+
+  @@map("site_pages")
+}
+
+model SitePageTranslation {
+  id           Int      @id @default(autoincrement())
+  pageId       Int      @map("page_id")
+  languageCode String   @map("language_code")
+  title        String   @default("")
+  content      String   @default("")
+  page         SitePage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@unique([pageId, languageCode])
+  @@index([languageCode])
+  @@map("site_page_translations")
+}
+
+model Correction {
+  id          Int              @id @default(autoincrement())
+  contentType String           @map("content_type")
+  contentId   Int              @map("content_id")
+  name        String           @default("")
+  email       String           @default("")
+  description String           @default("")
+  suggestion  String           @default("")
+  status      CorrectionStatus @default(pending)
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@index([contentType, contentId])
+  @@map("corrections")
+}
+
+enum ContentStatus {
+  draft
+  published
+  archived
+}
+
+enum UserRole {
+  admin
+}
+
+enum ContentType {
+  question_answer
+  article
+  book
+  essential_answer
+}
+
+enum ActivityType {
+  question
+  answer
+  article
+  book
+  file
+}
+
+enum ActivityAction {
+  created
+  updated
+  published
+  archived
+}
+
+enum CorrectionStatus {
+  pending
+  reviewed
+  resolved
+}
+
+model UserQuestion {
+  id        Int                @id @default(autoincrement())
+  name      String             @default("")
+  email     String             @default("")
+  questions Json               // String[]
+  status    UserQuestionStatus @default(pending)
+  notes     String             @default("")
+  createdAt DateTime           @default(now()) @map("created_at")
+  updatedAt DateTime           @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@map("user_questions")
+}
+
+enum UserQuestionStatus {
+  pending
+  reviewed
+  answered
+}
